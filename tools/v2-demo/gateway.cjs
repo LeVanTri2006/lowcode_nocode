@@ -202,18 +202,42 @@ function start(){
     save({...row,state:'RESERVED'});
     let status=0;
     try{
-      const request=()=>fetch(url,{...options,redirect:'error',signal:AbortSignal.timeout(30000)});
-      let response=await request();
-      // One bounded retry for a definite temporary YouTube rejection only.
-      if(workflow==='WF01'&&response.status===503&&!response.headers.has('retry-after')&&
-        activeRows().filter(r=>r.workflow===workflow&&r.state==='RESERVED'&&(r.scope??cfg.channel)===details.scope).length<caps.WF01){
-        save({...row,http:503,state:'RETRY_503'});
-        await response.body?.cancel();
-        await new Promise(resolve=>setTimeout(resolve,2000));
-        requireOk(Date.now()<cfg.expires,'EXPIRED');
-        reserve(activeRows(),workflow,key+':retry',false,details.scope,cfg.channel);
-        save({...row,key:key+':retry',state:'RESERVED'});
+      const timeoutMs=workflow==='WF01'?30000:25000;
+      const request=()=>fetch(url,{...options,redirect:'error',signal:AbortSignal.timeout(timeoutMs)});
+      let response;
+      if(workflow==='WF01'){
         response=await request();
+        // One bounded retry for a definite temporary YouTube rejection only.
+        if(response.status===503&&!response.headers.has('retry-after')&&
+          activeRows().filter(r=>r.workflow===workflow&&r.state==='RESERVED'&&(r.scope??cfg.channel)===details.scope).length<caps.WF01){
+          save({...row,http:503,state:'RETRY_503'});
+          await response.body?.cancel();
+          await new Promise(resolve=>setTimeout(resolve,2000));
+          requireOk(Date.now()<cfg.expires,'EXPIRED');
+          reserve(activeRows(),workflow,key+':retry',false,details.scope,cfg.channel);
+          save({...row,key:key+':retry',state:'RESERVED'});
+          response=await request();
+        }
+      }else{
+        // Up to 2 bounded automatic retries (3s, 6s) for transient Gemini 503/429/timeout in 24/7 mode.
+        const backoffs=(cfg.localWeb||cfg.vps)?[3000,6000]:[];
+        for(let attempt=0;;attempt++){
+          try{
+            response=await request();
+            if(![429,503].includes(response.status)||attempt>=backoffs.length)break;
+            const retryAfter=Number(response.headers.get('retry-after'));
+            const waitMs=Number.isFinite(retryAfter)&&retryAfter>0&&retryAfter<=15?retryAfter*1000:backoffs[attempt];
+            save({...row,http:response.status,state:'AUTO_RETRY_'+response.status});
+            await response.body?.cancel();
+            await new Promise(resolve=>setTimeout(resolve,waitMs));
+            requireOk(Date.now()<cfg.expires,'EXPIRED');
+          }catch(err){
+            if(err.name!=='TimeoutError'||attempt>=backoffs.length)throw err;
+            save({...row,http:0,state:'AUTO_RETRY_TIMEOUT'});
+            await new Promise(resolve=>setTimeout(resolve,backoffs[attempt]));
+            requireOk(Date.now()<cfg.expires,'EXPIRED');
+          }
+        }
       }
       status=response.status;
       if(!response.ok&&workflow!=='WF01'){
