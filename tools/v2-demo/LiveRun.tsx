@@ -11,7 +11,7 @@ type Schedule={enabled:boolean;status:string;next:string|null};
 const scheduleLabels:Record<string,string>={NOT_DUE:'Chưa có video đến hạn',BUSY:'Đang có đợt thu thập khác',PARTIAL:'Một số kênh đã hết lượt',ON:'Chờ kiểm tra',OFF:'Đã tắt',CHECKING:'Đang kiểm tra',IDLE:'Không có video mới',SENT:'Đã gửi n8n',ERROR:'Không gửi được, kiểm tra kết nối',QUOTA:'Không đủ lượt cho cả nhóm'};
 type Status={
   server?:{reports:{id:number;title:string}[];alerts:number;dispatches:{workflowName:string;status:string;startedAt:string}[]};
-  schedule?:Schedule;measurementSchedule?:Schedule;
+  schedule?:Schedule;measurementSchedule?:Schedule;strategySchedule?:Schedule;
   channel:string;localWeb:boolean;derived:boolean;ai:boolean;
   runs:{status:string;stats:{metrics:number}}|null;
   channels:{id:number;name:string;channelId:string}[];
@@ -42,13 +42,15 @@ export function DemoRun({children}:{children:React.ReactNode}){
   },[user,code]);
   useEffect(()=>{setMessage('')},[channel]);
   async function toggleSchedule(){
-    const measure=step!==3;
-    const field=measure?'measurementSchedule':'schedule';
+    const isStrategy=step===6;
+    const measure=!isStrategy&&step!==3;
+    const field=isStrategy?'strategySchedule':measure?'measurementSchedule':'schedule';
+    const endpoint=isStrategy?'/api/live/strategy-schedule':measure?'/api/live/measurements':'/api/live/schedule';
     setBusy(true);
     try{
-      const schedule=await apiRequest<Schedule>(measure?'/api/live/measurements':'/api/live/schedule',{method:'POST',body:{enabled:!data?.[field]?.enabled}});
+      const schedule=await apiRequest<Schedule>(endpoint,{method:'POST',body:{enabled:!data?.[field]?.enabled}});
       setData(old=>old?{...old,[field]:schedule}:old);
-      setMessage(schedule.enabled?'Đã bật lịch 3 giờ cho tất cả kênh.':'Đã tắt lịch. Lượt đang chạy vẫn tiếp tục.');
+      setMessage(schedule.enabled?(isStrategy?'Đã bật lịch 6 giờ cho chuỗi WF06 → WF10.':'Đã bật lịch 3 giờ cho tất cả kênh.'):'Đã tắt lịch. Lượt đang chạy vẫn tiếp tục.');
     }catch(e){setMessage(e instanceof Error?e.message:'Không lưu được lịch')}
     finally{setBusy(false)}
   }
@@ -139,6 +141,12 @@ export function DemoRun({children}:{children:React.ReactNode}){
           <p>{scheduleLabels[data.schedule.status]}{data.schedule.next?' · Lần kiểm tra tiếp theo '+new Date(data.schedule.next).toLocaleString('vi-VN'):''}</p>
           <p>Chỉ gửi tiêu đề và mô tả mới hoặc thay đổi đến Gemini. Có tính quota. Lịch vẫn chạy khi đóng web.</p></div>
           <button className="studio-log" disabled={busy||(!data.schedule.enabled&&!data.ai)} onClick={toggleSchedule}>{data.schedule.enabled?'Tắt lịch':'Bật lịch mỗi 3 giờ'}</button>
+        </section>}
+        {step===6&&data?.strategySchedule&&!data?.server&&<section className="studio-row studio-notice">
+          <div><b>WF06 → WF10 tự động · Mỗi 6 giờ · Tất cả kênh</b>
+          <p>{scheduleLabels[data.strategySchedule.status]}{data.strategySchedule.next?' · Lần kiểm tra tiếp theo '+new Date(data.strategySchedule.next).toLocaleString('vi-VN'):''}</p>
+          <p>Tự động chạy chuỗi phân tích chiến lược Gemini WF06 → WF10 mỗi 6 giờ khi có dữ liệu mới (bỏ qua nếu kết quả đã mới nhất). Lịch vẫn chạy khi đóng web.</p></div>
+          <button className="studio-log" disabled={busy||(!data.strategySchedule.enabled&&!data.ai)} onClick={toggleSchedule}>{data.strategySchedule.enabled?'Tắt lịch 6 giờ':'Bật lịch mỗi 6 giờ'}</button>
         </section>}
         {step===3&&data?.jobs.some(j=>j.workflow==='WF03'&&j.state==='PROCESSING')&&<p role="status" className="studio-notice">Gemini đang phân tích. Kết quả sẽ tự cập nhật.</p>}
         {next&&[1,4,5,6].includes(step)&&<p>Lần đo tiếp theo từ {new Date(next).toLocaleString('vi-VN')} tại <Link to={"/wf01"+search}>WF01</Link>.</p>}

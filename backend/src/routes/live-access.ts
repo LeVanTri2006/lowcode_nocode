@@ -1,4 +1,4 @@
-import {measurements,scheduleStatus,setSchedule,startScheduler} from '../services/wf03-schedule';
+import {measurements,strategySchedule,scheduleStatus,setSchedule,startScheduler} from '../services/wf03-schedule';
 import {Router} from 'express';
 import {prisma} from '../prisma/client';
 import {getAllowedOrigins,hasTrustedOrigin} from '../auth/config';
@@ -56,7 +56,7 @@ export function liveAccess(){
       alerts:await prisma.analyticsAlertV2.count({where:{severity:'high',createdAt:{gte:new Date(Date.now()-86400000)}}}),
       dispatches:await prisma.workflowLog.findMany({where:{workflowName:{in:['VPS_WF06','VPS_WF10']}},orderBy:{id:'desc'},take:5,select:{workflowName:true,status:true,startedAt:true}})
     }:null;
-    res.json({success:true,data:{server,measurementSchedule:multiChannel()?await scheduleStatus(measurements):null,schedule:multiChannel()?await scheduleStatus():null,channel:process.env.LIVE_CHANNEL,localWeb:multiChannel(),derived:permits('derived'),ai:permits('ai'),runs,jobs,manual,metrics,usage,channels}});
+    res.json({success:true,data:{server,measurementSchedule:multiChannel()?await scheduleStatus(measurements):null,schedule:multiChannel()?await scheduleStatus():null,strategySchedule:multiChannel()&&!vps()?await scheduleStatus(strategySchedule):null,channel:process.env.LIVE_CHANNEL,localWeb:multiChannel(),derived:permits('derived'),ai:permits('ai'),runs,jobs,manual,metrics,usage,channels}});
   });
   r.use(async(req,res,next)=>{
     const reject=(message:string)=>res.status(403).json({success:false,message});
@@ -72,6 +72,10 @@ export function liveAccess(){
     if(req.path==='/live/schedule'){
       if(!multiChannel()||typeof req.body?.enabled!=='boolean'||(req.body.enabled&&!permits('ai')))return reject('Không thể bật lịch WF03.');
       return res.json({success:true,data:await setSchedule(req.body.enabled)});
+    }
+    if(req.path==='/live/strategy-schedule'){
+      if(!multiChannel()||vps()||typeof req.body?.enabled!=='boolean'||(req.body.enabled&&!permits('ai')))return reject('Không thể bật lịch WF06–WF10.');
+      return res.json({success:true,data:await setSchedule(req.body.enabled,strategySchedule)});
     }
     if(req.path==='/competitors'){
       // Saving a competitor does not authorize collection for that channel.
