@@ -6,7 +6,7 @@ COPY app .
 RUN npx --no-install prisma generate && npm run build && ln -s /app /backend
 WORKDIR /ui
 COPY ui/package*.json ./
-RUN npm ci --ignore-scripts && npm cache clean --force
+RUN npm ci --ignore-scripts && npm install --no-save --ignore-scripts @rolldown/binding-linux-x64-gnu@1.2.13 && npm cache clean --force
 COPY ui .
 RUN npm run build
 WORKDIR /app
