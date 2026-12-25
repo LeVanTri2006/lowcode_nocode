@@ -63,5 +63,5 @@ for(const w of flows){
 }
 assert.equal(flows.flatMap(w=>w.nodes).filter(n=>n.type.endsWith('.webhook')).length,vps?6:5);
 console.log('LIVE mapping OK: 10 workflows, '+(vps?6:5)+' webhooks, 6 Gemini nodes, no n8n schedules');
-assert.equal(flows.flatMap(w=>w.nodes).filter(n=>n.parameters.url?.startsWith('http://gateway:')).length,1);
+assert.equal(flows.flatMap(w=>w.nodes).filter(n=>n.parameters.url?.startsWith('http://gateway:')).length,2);
 for(const [name,data] of Object.entries({flows,creds}))fs.writeFileSync(dir+'/'+name+'.json',JSON.stringify(data));

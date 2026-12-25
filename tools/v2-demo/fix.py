@@ -51,5 +51,5 @@ def fix(cfg):
         raise
     d.up('engine','edge')
     print('WF03:',d.sql("SELECT state,count(*) FROM ai_tasks_v2 WHERE workflow='WF03' GROUP BY state"))
-    d.compose('exec','-T','app','node','publish.cjs','--wf03-review',data=(d.home/'owner.password').read_text())
+    d.publish('--wf03-review')
     print('V2 updated. Local web mode:',cfg.get('localWeb',False))

@@ -163,6 +163,7 @@ return {json:{transport:JSON.stringify({workflow:'${wf}',taskKey:job.taskKey,exe
     if(find('child')){route('skip','child');route('result','child')}
   }
   if(i===3)separateReview(w);
+  if(i===5)addAlertEmail(w);
   scopeChannels(w);
   const todo=w.nodes.filter(trigger).map((n,j)=>[n,0,j*200]),seen=new Set();
   while(todo.length){
@@ -198,6 +199,55 @@ function separateReview(w){
   w.connections[saved.name].main[1]=[{node:gate.name,type:'main',index:0}];
   return true;
 }
+function addAlertEmail(w){
+  assert.equal(w.id,'DemoWF05');
+  const find=id=>w.nodes.find(n=>n.id===id);
+  if(find('send-gmail-alert'))return false;
+  const auditNode=find('audit');
+  const alertsIf=find('alerts');
+  assert(auditNode&&alertsIf);
+  auditNode.parameters.jsCode=`const d=$json.data,videos=$('Collect ordered videos').first().json.videos;
+if(!$json.success||d.created+d.deduplicated!==d.candidateCount)throw Error('SAVE_MISMATCH');
+const changed=videos.reduce((n,v)=>n+v.alerts.length,0)!==d.candidateCount;
+const cfg=d.alertEmail??{enabled:false,recipientEmail:'',minSeverity:'all'};
+const fresh=(d.newAlerts??[]).filter(a=>cfg.minSeverity!=='high'||a.severity==='high');
+const shouldEmail=Boolean(cfg.enabled&&cfg.recipientEmail&&fresh.length>0);
+return {json:{...d,videos,shouldEmail,recipientEmail:cfg.recipientEmail??'',emailAlerts:fresh,executionId:String($execution.id),state:changed?'OBSERVATIONS_CHANGED':'SAVED',message:'Đã lưu '+d.created+' cảnh báo, bỏ qua '+d.deduplicated+' bản trùng.'+(changed?' Số liệu đã thay đổi, hãy tải lại.':'')}};`;
+  const baseX=(auditNode.position?.[0]??0)+245, baseY=auditNode.position?.[1]??0;
+  const gate=structuredClone(alertsIf);
+  gate.id='email-gate';
+  gate.name='New alerts to email?';
+  gate.position=[baseX,baseY];
+  gate.parameters.conditions.conditions[0]={...gate.parameters.conditions.conditions[0],id:'email-gate',leftValue:'={{ $json.shouldEmail === true }}'};
+  const sendNode={
+    id:'send-gmail-alert',name:'Send Gmail Alert',type:'n8n-nodes-base.httpRequest',typeVersion:4.2,
+    position:[baseX+245,baseY],onError:'continueRegularOutput',
+    credentials:{httpHeaderAuth:{id:'LabCredbackend',name:'backend'}},
+    parameters:{method:'POST',url:'http://gateway:8080/alert-email',authentication:'genericCredentialType',genericAuthType:'httpHeaderAuth',
+      sendBody:true,specifyBody:'json',
+      jsonBody:"={{ JSON.stringify({executionId:$json.executionId,to:$json.recipientEmail,alerts:$json.emailAlerts,thresholds:$json.thresholds}) }}",
+      options:{timeout:20000,redirect:{redirect:{followRedirects:false}}}}
+  };
+  const logNode={
+    id:'log-email-delivery',name:'Record Gmail delivery log',type:'n8n-nodes-base.httpRequest',typeVersion:4.2,
+    position:[baseX+490,baseY],onError:'continueRegularOutput',
+    credentials:{httpHeaderAuth:{id:'LabCredbackend',name:'backend'}},
+    parameters:{method:'POST',url:'http://wf01-backend:3000/api/analytics-v2/internal/alert-email-log',authentication:'genericCredentialType',genericAuthType:'httpHeaderAuth',
+      sendBody:true,specifyBody:'json',
+      jsonBody:"={{ JSON.stringify({sent:$json.sent===true,to:$json.to??$('Reconcile database and signals').first().json.recipientEmail,count:$json.count??$('Reconcile database and signals').first().json.emailAlerts.length,executionId:$('Reconcile database and signals').first().json.executionId,error:$json.error??null}) }}",
+      options:{timeout:10000,redirect:{redirect:{followRedirects:false}}}}
+  };
+  const skipNode={
+    id:'skip-email',name:'Skip email (no new alerts)',type:'n8n-nodes-base.set',typeVersion:3.4,
+    position:[baseX+245,baseY+240],
+    parameters:{mode:'raw',options:{},jsonOutput:"={{ JSON.stringify({state:$json.state,created:$json.created,deduplicated:$json.deduplicated,emailSent:false,message:$json.message}) }}"}
+  };
+  w.nodes.push(gate,sendNode,logNode,skipNode);
+  w.connections[auditNode.name]={main:[[{node:gate.name,type:'main',index:0}]]};
+  w.connections[gate.name]={main:[[{node:sendNode.name,type:'main',index:0}],[{node:skipNode.name,type:'main',index:0}]]};
+  w.connections[sendNode.name]={main:[[{node:logNode.name,type:'main',index:0}]]};
+  return true;
+}
 // Apply the same node parameters to a new import and an existing published pilot.
 function scopeChannels(w){
   const i=Number(w.id.slice(-2));
@@ -217,4 +267,4 @@ function scopeChannels(w){
   if(i===6)params('prepare').jsonBody="={{ {days:7,...($json.body?.channel ? {channel:Number($json.body.channel)} : {})} }}";
   return before!==JSON.stringify(w.nodes);
 }
-module.exports={expand,audit,credential,native,separateReview,scopeChannels};
+module.exports={expand,audit,credential,native,separateReview,addAlertEmail,scopeChannels};

@@ -1,6 +1,28 @@
 # AI Competitive Analysis V2
 
-Bản V2 sử dụng PostgreSQL, n8n, YouTube Data API, Gemini và giao diện quản lý tiếng Việt. Dùng trình khởi động trong `tools/v2-demo` để tạo đầy đủ dịch vụ và tự nhập workflow. Tệp Compose ở gốc chỉ dành cho hệ thống cũ.
+Bản V2 sử dụng PostgreSQL 17, n8n 2.44.6, YouTube Data API v3, Google Gemini API, cảnh báo tự động qua Gmail (WF05) và giao diện quản lý tiếng Việt. Thư mục `workflows/` chỉ giữ đúng **10 file JSON V2 đang dùng** (`WF01`–`WF10`). Trình khởi động trong `tools/v2-demo` tự động dựng đầy đủ dịch vụ, import & publish sẵn cả 10 workflow — không cần import JSON thủ công.
+
+## Chạy thử nhanh trên máy mới
+
+Yêu cầu: Linux có **Docker Engine**, **Docker Compose v2** và **Python 3**.
+
+### Cách 1: Chạy thử DEMO (không cần API key YouTube/Gemini)
+```bash
+git clone https://github.com/LeVanTri2006/lowcode_nocode.git
+cd lowcode_nocode
+python3 -B tools/v2-demo/demo.py start
+```
+
+### Cách 2: Chạy LIVE thật với YouTube API + Gemini API + Gmail (WF05)
+```bash
+git clone https://github.com/LeVanTri2006/lowcode_nocode.git
+cd lowcode_nocode
+python3 -B tools/v2-demo/live.py start
+# (Tùy chọn) Mở chế độ web demo cục bộ và cấu hình Gmail cảnh báo WF05:
+python3 -B tools/v2-demo/live.py web-demo
+python3 -B tools/v2-demo/live.py gmail
+```
+Sau khi `start` hoàn tất, Terminal sẽ in URL Website và URL n8n kèm đường dẫn file mật khẩu riêng tư trong `~/.local/state/lowcode-v2-live/` (hoặc `lowcode-v2-demo/`).
 
 ## Bản chính trên máy đã cài LIVE V2
 

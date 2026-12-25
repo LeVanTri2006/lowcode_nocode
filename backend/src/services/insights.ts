@@ -34,9 +34,17 @@ export function snapshot(report:TrendReport, enrich=false, channel?:number){
       'Trung vị lượt xem tăng thêm từ giờ 24 đến giờ 48 thay đổi từ '+r.previous.median+' → '+r.current.median+' ('+change+').';
     return {...r,observation,factId:'fact-'+r.findingId};
   });
+  const liveYoutube=report.source==='youtube';
   const opportunities=facts.filter(f=>f.descriptive||f.highlighted||f.status==='rising').map(f=>({
-    factId:f.factId,findingId:f.findingId,title:f.topic==='Camera điện thoại'?'Thử so sánh camera của hai điện thoại':'Thử một video so sánh về '+f.topic,
-    why:f.descriptive?'Giả thuyết dựa trên chủ đề đã phân loại, chưa có kết luận về hiệu suất.':f.status==='rising'?'Chủ đề tăng qua hai kỳ.':f.growth===null?'':'Có video nổi bật trong kỳ này.',
+    factId:f.factId,findingId:f.findingId,
+    title:liveYoutube
+      ?'Cơ hội khác biệt hóa: '+f.topic
+      :(f.topic==='Camera điện thoại'?'Thử so sánh camera của hai điện thoại':'Thử một video so sánh về '+f.topic),
+    why:liveYoutube
+      ?(f.descriptive
+        ?`${f.scope.channelName} đang khai thác chủ đề "${f.topic}" (nhóm ${f.scope.group}). Nên tìm góc tiếp cận khác biệt hoặc khía cạnh người xem còn thiếu thay vì làm trùng.`
+        :f.status==='rising'?'Chủ đề tăng qua hai kỳ — nên khai thác góc cạnh tranh khác biệt.':'Có video nổi bật trong kỳ này — nên chọn góc tiếp cận mới để cạnh tranh.')
+      :(f.descriptive?'Giả thuyết dựa trên chủ đề đã phân loại, chưa có kết luận về hiệu suất.':f.status==='rising'?'Chủ đề tăng qua hai kỳ.':f.growth===null?'':'Có video nổi bật trong kỳ này.'),
   }));
   const risks=facts.filter(f=>f.descriptive||f.growth!==null&&['rising','falling'].includes(f.status)).map(f=>({
     factId:f.factId,findingId:f.findingId,priority:f.descriptive?'Chưa xếp hạng':Math.abs(f.growth!)>=50?'Cao':'Vừa',
@@ -54,9 +62,13 @@ export function snapshot(report:TrendReport, enrich=false, channel?:number){
   const tasks=ordered.slice(0,Math.max(3,leadByChannel.size)).map((factId,i)=>{
     const f=facts.find(x=>x.factId===factId)!;
     const trial=opportunities.find(x=>x.factId===factId);
-    return {factId,findingId:f.findingId,priority:i+1,due:['Trong 2 ngày','Trong 4 ngày','Trong 7 ngày'][i],
-      action:f.status==='falling'?'Rà soát các video về '+f.topic+' trước khi lên lịch':trial?.title??'Theo dõi '+f.topic,
-      check:f.status==='falling'?'Kiểm tra lại độ phủ và trung vị kỳ tới.':'Nếu được phép, ghi lượt xem ở giờ 24 và 48 rồi so phần tăng với các video cùng nhóm.'};
+    return {factId,findingId:f.findingId,priority:i+1,due:['Trong 2 ngày','Trong 4 ngày','Trong 7 ngày'][i]??'Trong 7 ngày',
+      action:f.status==='falling'
+        ?(liveYoutube?`Rà soát hiệu quả chủ đề "${f.topic}" trước khi lên lịch sản xuất`:'Rà soát các video về '+f.topic+' trước khi lên lịch')
+        :(liveYoutube?`Lên kịch bản góc mới cho chủ đề "${f.topic}" (nhóm ${f.scope.group})`:trial?.title??'Theo dõi '+f.topic),
+      check:f.status==='falling'
+        ?'Kiểm tra lại độ phủ và trung vị kỳ tới.'
+        :(liveYoutube?`Đăng thử nghiệm và theo dõi lượt xem, tương tác ở mốc 24h–48h để đối chiếu với video tham chiếu của ${f.scope.channelName}.`:'Nếu được phép, ghi lượt xem ở giờ 24 và 48 rồi so phần tăng với các video cùng nhóm.')};
   });
   const config={schema:1,prompt:1,model:enrich?'stub-v1':'off',rules:1,channel:channel??'all'};
   const payload={config,source:report.source,period:report.period,derivedMetricsAllowed:true,rows,facts,opportunities,risks,tasks};

@@ -1,7 +1,7 @@
 import {useState,useEffect} from 'react';
 import {Link,useSearchParams} from 'react-router-dom';
 import {ArrowRight,Printer} from 'lucide-react';
-import {apiRequest} from '../../services/api/client';
+import {apiRequest,ApiError} from '../../services/api/client';
 import type {TrendReport} from '../../services/api/trendsV2';
 import {useApiResource} from '../../hooks/api/useApiResource';
 import {VideoLink} from './AnalyticsCommon';
@@ -17,6 +17,8 @@ type Report={
   risks:{factId:string;priority:string;impact:string;watch:string}[];
   tasks:{factId:string;priority:number;action:string;due:string;check:string}[];
 };
+type AiEntry={factId:string;findingId:string;text:string;title?:string;angle?:string;format?:string;actionTitle?:string;hook?:string;steps?:string[];kpiCheck?:string};
+type AiNarratives={stages:{stage:number;state:string;result:{entries:AiEntry[]}|null}[]};
 const labels=['Xu hướng','Cơ hội','Rủi ro','Kế hoạch','Báo cáo'];
 const titles=['Nên thử nội dung gì?','Tín hiệu nào cần theo dõi?','Tuần này làm gì trước?','Báo cáo nội dung'];
 const path=(n:number)=>'/wf'+String(n).padStart(2,'0');
@@ -40,6 +42,15 @@ export function Insights({step}:{step:number}){
   const [status,setStatus]=useState('all');
   const query='?'+params.toString();
   const {data:d,error,loading}=useApiResource(signal=>apiRequest<Report>('/api/analytics-v2/insights'+query,{signal}),[query]);
+  const {data:ai,refresh:refreshAi}=useApiResource(async signal=>{
+    try{return await apiRequest<AiNarratives>('/api/ai-v2/narratives'+query,{signal})}
+    catch(e){if(e instanceof ApiError&&e.status===403)return null;throw e}
+  },[query]);
+  useEffect(()=>{
+    if(!ai?.stages.some(s=>s.state==='PROCESSING'||s.state==='TEMPLATE'))return;
+    const timer=setInterval(refreshAi,5000);
+    return ()=>clearInterval(timer);
+  },[ai,refreshAi]);
   useEffect(()=>{
     if(d && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({block:'center'});
   },[d]);
@@ -47,6 +58,7 @@ export function Insights({step}:{step:number}){
   if(!d.derivedMetricsAllowed||d.source!=='synthetic')return <p>Chưa mở phân tích dữ liệu thật.</p>;
   const report=step===10;
   const fact=(id:string)=>d.facts.find(f=>f.factId===id)!;
+  const aiEntry=(stage:number,id:string)=>ai?.stages.find(s=>s.stage===stage&&s.state==='READY')?.result?.entries.find(e=>e.factId===id);
   const visible=(id:string)=>report||((fact(id).topic??'').toLocaleLowerCase('vi').includes(filter.toLocaleLowerCase('vi'))&&(status==='all'||fact(id).status===status));
   const opportunities=d.opportunities.filter(o=>visible(o.factId));
   const risks=d.risks.filter(o=>visible(o.factId));
@@ -77,9 +89,12 @@ export function Insights({step}:{step:number}){
       </select>
     </div>}
     {(report||step===7)&&<section><h2>Cơ hội thử nghiệm</h2><div className="cards10">
-      {opportunities.map(o=>{const f=fact(o.factId);return <article key={o.factId} id={f.findingId!}>
-        <span className="tag10">{f.status==='rising'?'Đang tăng':f.status==='falling'?'Nổi bật · đang giảm':'Nổi bật · thiếu lịch sử'}</span>
-        <h3>{o.title}</h3><p>{o.why} {f.observation}</p><Proof f={f} query={query}/>
+      {opportunities.map(o=>{const f=fact(o.factId),g=aiEntry(7,o.factId);return <article key={o.factId} id={f.findingId!}>
+        <div className="tags10"><span className="tag10">{g?'Đề xuất AI cạnh tranh':f.status==='rising'?'Đang tăng':f.status==='falling'?'Nổi bật · đang giảm':'Nổi bật · thiếu lịch sử'}</span>{g?.format&&<span className="tag10 format10">{g.format}</span>}</div>
+        <h3>{g?.title??o.title}</h3>
+        {g?.angle&&<p className="ai-angle10"><b>Góc cạnh tranh</b> · {g.angle}</p>}
+        <p>{g?.text??o.why}</p>
+        <p className="obs10">{f.observation}</p><Proof f={f} query={query}/>
       </article>})}</div>{!opportunities.length&&<p>Chưa có cơ hội đủ bằng chứng.</p>}</section>}
     {(report||step===8)&&<section><h2>Rủi ro cần theo dõi</h2>
       <p>{d.period.mode==='quick'?'Phân tích nhanh chỉ nêu rủi ro cần theo dõi. Mức ưu tiên cần số liệu tăng trưởng của hai kỳ.':'Ưu tiên cao khi mức thay đổi tuyệt đối từ 50%, vừa từ 20% đến dưới 50%.'}</p>
@@ -88,9 +103,14 @@ export function Insights({step}:{step:number}){
         <p><b>Quan sát</b> · {f.observation}</p><p><b>Giả thuyết</b> · {r.impact}</p><p><b>Theo dõi</b> · {r.watch}</p>
         <Proof f={f} query={query}/></article>})}</div>{!risks.length&&<p>Chưa có tín hiệu đủ hai kỳ.</p>}</section>}
     {(report||step===9)&&<section><h2>Kế hoạch tuần này</h2>
-      {tasks.map(t=>{const f=fact(t.factId);return <article className="task10" key={t.factId} id={report?undefined:f.findingId!}>
-        <span className="tag10">Ưu tiên {t.priority} · Đề xuất · {t.due}</span>
-        <h3>{t.action}</h3><p>{f.observation}</p><p><b>Kiểm tra</b> · {t.check}</p>
+      {tasks.map(t=>{const f=fact(t.factId),g=aiEntry(9,t.factId);return <article className="task10" key={t.factId} id={report?undefined:f.findingId!}>
+        <span className="tag10">Ưu tiên {t.priority} · {g?'Kế hoạch AI':'Đề xuất'} · {t.due}</span>
+        <h3>{g?.actionTitle??t.action}</h3>
+        {g?.hook&&<p className="ai-hook10"><b>Hook / Tiêu đề gợi ý</b> · {g.hook}</p>}
+        {g?.steps?.length?<ol className="ai-steps10">{g.steps.map((s,idx)=><li key={idx}>{s}</li>)}</ol>:null}
+        <p>{g?.text??f.observation}</p>
+        {g&&<p className="obs10">{f.observation}</p>}
+        <p><b>Kiểm tra</b> · {g?.kpiCheck??t.check}</p>
         <div className="links10"><Link to={link(6,f)}>Xu hướng</Link>{d.opportunities.some(o=>o.factId===t.factId)&&<Link to={link(7,f)}>Cơ hội</Link>}{d.risks.some(r=>r.factId===t.factId)&&<Link to={link(8,f)}>Rủi ro</Link>}</div>
         <Proof f={f} query={query}/></article>})}{!tasks.length&&<p>Chưa có việc đủ căn cứ.</p>}</section>}
     <footer>Chỉ số do ứng dụng tính từ lượt xem công khai mô phỏng. {d.period.mode==='quick'?'Số đo tích lũy chưa chứng minh xu hướng theo tuần.':'So sánh trung vị phần tăng từ giờ 24 đến 48 giữa hai kỳ.'} Lượt xem có thể lặp lại. Đề xuất cần thử nghiệm.

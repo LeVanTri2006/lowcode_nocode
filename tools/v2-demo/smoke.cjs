@@ -55,7 +55,7 @@ async function main(){
     const direct=await page.goto('/wf07');
     assert(direct.ok()&&direct.headers()['content-type'].includes('text/html'),'WF07 must return HTML');
     await page.goto('/login');
-    await page.fill('#login-username','demo');
+    await page.fill('#login-username',process.env.AUTH_USERNAME||'demo');
     await page.fill('#login-password',password);
     await page.click('button[type=submit]');
     await page.waitForURL('**/wf01');
@@ -84,6 +84,7 @@ async function main(){
           const selected=String(data.channels[0].id);
           await scope.selectOption(selected);
           await page.waitForURL(u=>u.searchParams.get('channel')===selected);
+          await page.waitForFunction(v=>document.querySelector('.scope-picker select')?.value===v,selected,{timeout:5000});
           assert.equal(await scope.inputValue(),selected);
           await scope.selectOption('');
           await page.waitForURL(u=>!u.searchParams.has('channel'));

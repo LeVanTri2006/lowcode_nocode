@@ -13,7 +13,7 @@ async function editor(path,body,method){
   return json.data??json;
 }
 async function main(){
-  const password=require('node:fs').readFileSync(0,'utf8').trim(),email='owner@example.com';
+  const {password,email}=JSON.parse(require('node:fs').readFileSync(0,'utf8'));
   if((await editor('settings')).userManagement?.showSetupOnFirstLoad!==false){
     await editor('owner/setup',{email,password,firstName:'Demo',lastName:'Local'});
   }
@@ -30,7 +30,8 @@ async function main(){
       const graph=require('./live-graph.cjs');
       graph.audit(w);
       const review=i===3&&graph.separateReview(w);
-      if(graph.scopeChannels(w)||review){
+      const alertEmail=i===5&&graph.addAlertEmail(w);
+      if(graph.scopeChannels(w)||review||alertEmail){
         assert.equal(w.activeVersionId,w.versionId,'Unpublished workflow edits detected');
         graph.audit(w);
         const {nodes,connections,versionId,name}=w;
@@ -38,6 +39,7 @@ async function main(){
         w=await editor(path);
       } else assert.equal(w.activeVersionId,w.versionId,'Check unpublished workflow edits');
       if(i===3)assert(w.nodes.some(n=>n.id==='manual-review'));
+      if(i===5)assert(w.nodes.some(n=>n.id==='send-gmail-alert'));
       assert(!graph.scopeChannels(structuredClone(w)),'Workflow scope was not saved');
       graph.audit(w);
     }

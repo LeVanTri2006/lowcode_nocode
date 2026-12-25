@@ -19,6 +19,20 @@ def compose(*args,**kw):
     return docker('compose','--env-file','/dev/null','-p',project,'-f','demo.json',*args,**kw)
 def save(name,value):
     with (home/name).open('x') as f:f.write(value)
+def owner_email():
+    path=home/'owner.email'
+    return path.read_text().strip() if path.exists() else 'owner@example.com'
+def operator_user():
+    path=home/'app.env'
+    if path.exists():
+        for line in path.read_text().splitlines():
+            if line.startswith('AUTH_USERNAME='):
+                return line.split('=',1)[1].strip() or 'demo'
+    return 'demo'
+def publish(*args):
+    # Use the host publisher even with a pre-upgrade Docker image.
+    compose('exec','-T','app','node','-e',(here/'publish.cjs').read_text(),'publish.cjs',*args,
+            data=json.dumps(dict(email=owner_email(),password=(home/'owner.password').read_text().strip())))
 def port():
     with socket.socket() as s:
         s.bind(('127.0.0.1',0))
@@ -111,6 +125,7 @@ def check_resources():
             ensure(docker(kind,'inspect','--format',label,name,read=True).strip()==project,'Resource conflict: '+name)
     for p in (web,editor):
         with socket.socket() as s:
+            s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
             try:s.bind(('127.0.0.1',p))
             except OSError:
                 ensure(docker('ps','--filter','name=^/'+project+'-edge$','--format','{{.Ports}}',read=True).find(f'127.0.0.1:{p}->')>=0,
@@ -165,11 +180,11 @@ def status():
     ensure(sql("SELECT current_database()")=='demo','Wrong database')
     if (home/'keys/provider.json').exists() and json.loads((home/'keys/provider.json').read_text()).get('vps'):
         print(f'SSH tunnel: ssh -N -L {web}:127.0.0.1:{web} -L {editor}:127.0.0.1:{editor} USER@VPS')
-    print(f'DEMO web http://localhost:{web}/login (demo)\nn8n http://127.0.0.1:{editor}/ (owner@example.com)\nPrivate credentials: {home}/operator.password and owner.password')
+    print(f'DEMO web http://localhost:{web}/login ({operator_user()})\nn8n http://127.0.0.1:{editor}/ ({owner_email()})\nPrivate credentials: {home}/operator.password and owner.password')
 def main():
     global project,web,editor,home
     cmd=sys.argv[1] if len(sys.argv)==2 else ''
-    ensure(cmd in ['start','status','stop','check','plan'] or (live_policy and cmd in ('upgrade','permissions','repair','web-demo','disk','fix','audit')),'Use start | status | stop | check | plan | upgrade | repair | fix | web-demo | disk | audit | permissions | check-gemini (LIVE)')
+    ensure(cmd in ['start','status','stop','check','plan'] or (live_policy and cmd in ('upgrade','permissions','repair','web-demo','disk','fix','audit','owner','gmail')),'Use start | status | stop | check | plan | upgrade | repair | fix | web-demo | disk | audit | permissions | owner | gmail | check-gemini (LIVE)')
     ensure(not live_policy or cmd!='check','Fixture check forbidden in LIVE')
     prefix='v2live' if live_policy else 'v2demo'
     if cmd=='plan':
@@ -220,6 +235,14 @@ def main():
     if live_policy and cmd in ('start','web-demo','upgrade','repair','permissions'):
         ensure(shutil.disk_usage('/').free>0,'Root disk full. Run python3 -B tools/v2-demo/live.py disk first.')
     check_resources()
+    if cmd=='owner':
+        from owner import change
+        change()
+        return
+    if cmd=='gmail':
+        from gmail import configure
+        configure()
+        return
     if cmd=='audit':
         status()
         print('WF | published | latest execution | status | successful executions')
@@ -265,12 +288,12 @@ def main():
     if cmd=='start':
         initialize()
         up('pg','gateway' if live_policy else 'fixture','app','engine')
-        compose('exec','-T','app','node','publish.cjs',data=(home/'owner.password').read_text())
+        publish()
         up('edge')
         if not (home/'ready').exists():save('ready','ok')
     status()
     if live_policy:
-        compose('exec','-T','app','node','smoke.cjs',data=(home/'operator.password').read_text())
+        compose('exec','-T','app','node','-e',(here/'smoke.cjs').read_text(),data=(home/'operator.password').read_text())
     if cmd=='check':
         before=int(sql('SELECT COALESCE(max(id),0) FROM execution_entity','engine'))
         dest=home/'evidence'/str(time.time_ns())

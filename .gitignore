@@ -18,3 +18,5 @@ Thumbs.db
 /wf03-gemini-v2.patch
 /lab-results-*/
 /.pilot-*
+__pycache__/
+*.pyc

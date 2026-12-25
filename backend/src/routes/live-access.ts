@@ -64,7 +64,7 @@ export function liveAccess(){
       if(/^\/(competitors|social-contents|social-metrics|ai-analyses|analytics-v2|ai-v2)(\/|$)/.test(req.path))return next();
       return reject('Chỉ mở API V2.');
     }
-    if(req.method!=='POST'||!hasTrustedOrigin(req.get('origin'),getAllowedOrigins()))return reject('Yêu cầu không hợp lệ.');
+    if((req.method!=='POST'&&!(req.method==='PUT'&&req.path==='/analytics-v2/alert-email'))||!hasTrustedOrigin(req.get('origin'),getAllowedOrigins()))return reject('Yêu cầu không hợp lệ.');
     if(req.path==='/live/measurements'){
       if(!multiChannel()||typeof req.body?.enabled!=='boolean'||(req.body.enabled&&!permits('derived')))return reject('Không thể bật lịch đo.');
       return res.json({success:true,data:await setSchedule(req.body.enabled,measurements)});
@@ -107,7 +107,7 @@ export function liveAccess(){
     if(channel!==undefined&&(!Number.isSafeInteger(channel)||channel<1||
       !await prisma.competitor.findFirst({where:{id:channel,...channelScope()}})))return reject('Kênh không hợp lệ.');
     if(!permits('derived'))return reject('Đang khóa chỉ số dẫn xuất.');
-    if(/^\/workflows\/wf0[45]\/run$/.test(req.path))return next();
+    if(/^\/workflows\/wf0[45]\/run$/.test(req.path)||req.path==='/analytics-v2/alert-email'||req.path==='/analytics-v2/alert-email/test')return next();
     if(!permits('ai'))return reject('Chưa xác nhận quyền chuyển dữ liệu sang Gemini.');
     if(/^\/(ai-v2\/review\/\d+|workflows\/wf(03|06)\/run)$/.test(req.path))return next();
     return reject('WF07–WF10 chạy theo chuỗi từ WF06. API cũ đã khóa.');
