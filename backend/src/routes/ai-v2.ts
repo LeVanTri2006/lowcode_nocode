@@ -150,14 +150,15 @@ export function aiV2Routes(db: PrismaClient) {
       const frozen = await advance(db, data, stage);
       if (!frozen) return res.sendStatus(409);
       const claim = await claimTask(db.aiTaskV2, job);
-      // A new manual execution may reclaim an unchanged request rejected with HTTP 400 or transient 503/429/timeout.
+      // A new manual execution may reclaim an unchanged request rejected with HTTP 400, transient 503/429/timeout, or INVALID output.
       // The gateway independently checks the ledger and enforces one retry per scope.
-      if(live()&&job.facts.length&&!claim.shouldCall&&['FAILED','503','429','TIMEOUT'].includes(claim.state)){
+      if(live()&&job.facts.length&&!claim.shouldCall&&['FAILED','INVALID','503','429','TIMEOUT'].includes(claim.state)){
         const ledger=await fetch('http://gateway:8080/status',{headers:{'x-workflow-token':process.env.COLLECTION_SERVICE_TOKEN!},
           signal:AbortSignal.timeout(2000)}).then(r=>r.ok?r.json():null).catch(()=>null);
         const attempts=ledger?.rows?.filter((r:{workflow:string;key:string})=>r.workflow===job.workflow&&r.key===claim.taskKey);
         const lastState=attempts?.at(-1)?.state;
-        if(['HTTP_400','HTTP_503','HTTP_429','TIMEOUT'].includes(lastState)&&!attempts.some((r:{retry?:boolean})=>r.retry)){
+        const canRetry=['HTTP_400','HTTP_503','HTTP_429','TIMEOUT'].includes(lastState)||(claim.state==='INVALID'&&lastState==='RECEIVED');
+        if(canRetry&&!attempts.some((r:{retry?:boolean})=>r.retry)){
           const leaseToken=(lastState==='HTTP_400'?'retry:400:':'retry:')+randomUUID();
           const acquired=await db.aiTaskV2.updateMany({where:{key:claim.taskKey,state:claim.state,workflow:job.workflow},
             data:{state:'PROCESSING',leaseToken,leaseUntil:new Date(Date.now()+120000)}});

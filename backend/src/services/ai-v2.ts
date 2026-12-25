@@ -232,10 +232,10 @@ export function validateNarrative(value: unknown, job: ReturnType<typeof stagePr
       return {
         factId: fact.factId,
         findingId: fact.findingId,
-        title: safeText(e.title, 220),
-        angle: safeText(e.angle, 500),
-        format: safeText(e.format, 100),
-        text: safeText(e.text, 500),
+        title: safeText(e.title, 350),
+        angle: safeText(e.angle, 800),
+        format: safeText(e.format, 160),
+        text: safeText(e.text, 800),
       };
     });
     return { schemaVersion: 1, entries };
@@ -244,16 +244,16 @@ export function validateNarrative(value: unknown, job: ReturnType<typeof stagePr
     const entries = v.entries.map(entry => {
       const e = object(entry); exact(e, ['factId', 'findingId', 'actionTitle', 'hook', 'steps', 'kpiCheck', 'text']);
       const fact = job.facts.find(f => f.factId === e.factId && f.findingId === e.findingId);
-      if (!fact || seen.has(fact.factId) || !Array.isArray(e.steps) || e.steps.length < 2 || e.steps.length > 4) throw Error('INVALID');
+      if (!fact || seen.has(fact.factId) || !Array.isArray(e.steps) || e.steps.length < 1 || e.steps.length > 6) throw Error('INVALID');
       seen.add(fact.factId);
       return {
         factId: fact.factId,
         findingId: fact.findingId,
-        actionTitle: safeText(e.actionTitle, 220),
-        hook: safeText(e.hook, 300),
-        steps: e.steps.map(step => safeText(step, 300)),
-        kpiCheck: safeText(e.kpiCheck, 350),
-        text: safeText(e.text, 500),
+        actionTitle: safeText(e.actionTitle, 350),
+        hook: safeText(e.hook, 500),
+        steps: e.steps.map(step => safeText(step, 600)),
+        kpiCheck: safeText(e.kpiCheck, 600),
+        text: safeText(e.text, 800),
       };
     });
     return { schemaVersion: 1, entries };

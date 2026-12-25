@@ -15,7 +15,7 @@ function reserve(rows,workflow,key,retry=false,scope,legacy){
     const narrative=/^WF(06|07|08|09|10)$/.test(workflow);
     requireOk(used.some(r=>r.key===key&&!r.retry)&&
       rows.some(r=>r.workflow===workflow&&r.key===key&&(r.scope??legacy)===scope&&
-        (narrative?['HTTP_400','HTTP_503','HTTP_429','TIMEOUT'].includes(r.state):workflow==='WF03'&&r.state==='RECEIVED'&&r.http===200)),'INVALID_RETRY');
+        (narrative?['HTTP_400','HTTP_503','HTTP_429','TIMEOUT','RECEIVED'].includes(r.state):workflow==='WF03'&&r.state==='RECEIVED'&&r.http===200)),'INVALID_RETRY');
     requireOk(!used.some(r=>r.retry),'RETRY_QUOTA_LOCKED');
     return;
   }
