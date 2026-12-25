@@ -97,7 +97,7 @@ export const WORKFLOW_EXECUTION_LIST: WorkflowStatusItem[] = [
   },
   {
     code: 'WF08',
-    name: 'Dự báo hiệu suất',
+    name: 'Rủi ro cạnh tranh',
     path: '/wf08',
     status: 'Mock',
     lastRun: 'Dữ liệu mô phỏng',
@@ -107,7 +107,7 @@ export const WORKFLOW_EXECUTION_LIST: WorkflowStatusItem[] = [
   },
   {
     code: 'WF09',
-    name: 'Báo cáo tự động',
+    name: 'Kế hoạch hành động',
     path: '/wf09',
     status: 'Mock',
     lastRun: 'Dữ liệu mô phỏng',
@@ -117,7 +117,7 @@ export const WORKFLOW_EXECUTION_LIST: WorkflowStatusItem[] = [
   },
   {
     code: 'WF10',
-    name: 'Bảng điều khiển tổng hợp',
+    name: 'Báo cáo tổng hợp',
     path: '/wf10',
     status: 'Sẵn sàng',
     lastRun: 'Thời gian thực',

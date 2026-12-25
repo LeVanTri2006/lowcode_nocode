@@ -1,0 +1,240 @@
+{
+  "name": "WF06 V2 - Gemini Trends",
+  "active": false,
+  "nodes": [
+    {
+      "id": "trigger",
+      "name": "Manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "prepare",
+      "name": "Prepare WF06 Gemini",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        650,
+        0
+      ],
+      "retryOnFail": false,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REMAP_AI_V2_BACKEND",
+          "name": "AI V2 Backend Service"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://wf01-backend:3000/api/ai-v2/internal/stages/6/prepare",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"days\":7}",
+        "options": {
+          "timeout": 30000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "claim-gate",
+      "name": "Owns Gemini Claim",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        870,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "claim",
+              "leftValue": "={{$json.shouldCall}}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "gemini-wf06",
+      "name": "WF06 Gemini",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1090,
+        -120
+      ],
+      "retryOnFail": false,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "REMAP_WF06_V2_GEMINI",
+          "name": "WF06 V2 Gemini"
+        }
+      },
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "={{$json.model}}",
+          "mode": "id"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "={{$json.prompt}}"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "builtInTools": {},
+        "options": {}
+      }
+    },
+    {
+      "id": "complete",
+      "name": "Validate and Save WF06",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1310,
+        -120
+      ],
+      "retryOnFail": false,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REMAP_AI_V2_BACKEND",
+          "name": "AI V2 Backend Service"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://wf01-backend:3000/api/ai-v2/internal/complete",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {taskKey:$(\"Prepare WF06 Gemini\").item.json.taskKey,leaseToken:$(\"Prepare WF06 Gemini\").item.json.leaseToken,response:$json} }}",
+        "options": {
+          "timeout": 30000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "child",
+      "name": "Run WF07 Gemini",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1550,
+        0
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REMAP_WF07_V2_GEMINI"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Manual": {
+      "main": [
+        [
+          {
+            "node": "Prepare WF06 Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare WF06 Gemini": {
+      "main": [
+        [
+          {
+            "node": "Owns Gemini Claim",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Owns Gemini Claim": {
+      "main": [
+        [
+          {
+            "node": "WF06 Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Run WF07 Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WF06 Gemini": {
+      "main": [
+        [
+          {
+            "node": "Validate and Save WF06",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate and Save WF06": {
+      "main": [
+        [
+          {
+            "node": "Run WF07 Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

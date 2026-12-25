@@ -298,10 +298,10 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onToggleSidebar }) => {
                   className="view-all-btn"
                   onClick={() => {
                     setShowNotifications(false);
-                    navigate('/wf09');
+                    navigate('/wf10');
                   }}
                 >
-                  Xem Báo cáo Chiến lược (WF09)
+                  Xem báo cáo tổng hợp (WF10)
                 </button>
               </div>
             </div>

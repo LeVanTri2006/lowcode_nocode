@@ -1,0 +1,9 @@
+CREATE TABLE "insight_snapshots" (
+  "key" TEXT PRIMARY KEY,
+  "payload" JSONB NOT NULL,
+  "stage" INTEGER NOT NULL DEFAULT 6,
+  "state" TEXT NOT NULL DEFAULT 'TEMPLATE',
+  "narrative" JSONB,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL
+);

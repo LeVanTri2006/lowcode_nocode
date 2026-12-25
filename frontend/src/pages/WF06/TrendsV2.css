@@ -1,0 +1,19 @@
+.trends6 .rules6 {padding-top:14px}
+.trends6 td small {display:block;color:#516777;overflow-wrap:anywhere}
+.trends6 em {display:inline-block;color:#096552;background:#e4f6ef;padding:2px 7px;margin-left:6px;border-radius:5px;font-size:11px;font-style:normal}
+.trends6 summary {cursor:pointer;color:#195caa;font-weight:600}
+.trends6 .proof6 {padding:10px 0;border-bottom:1px solid #dee6ed;overflow-wrap:anywhere}
+.trends6 .rising {color:#09705c}
+.trends6 .falling {color:#a44120}
+@media(max-width:760px){
+ .trends6 thead {display:none}
+ .trends6 table,.trends6 tbody {display:block}
+ .trends6 tr {display:grid;grid-template-columns:1fr 1fr;padding:12px;border-top:1px solid #dae3eb}
+ .trends6 tr td:nth-child(n) {padding:6px;min-width:0;max-width:none;border:none}
+ .trends6 tr td:first-child,.trends6 tr td:last-child {grid-column:1/-1}
+ .trends6 .av2-summary article {padding:10px 14px}
+ .trends6 .av2-summary strong {font-size:20px}
+ .trends6 .page-header-right {display:none}
+ .trends6.av2-page {gap:10px}
+}
+.trends6 tr:target { background:#e7f6ef }

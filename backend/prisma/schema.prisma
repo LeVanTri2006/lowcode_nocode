@@ -7,6 +7,24 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model AiTaskV2 {
+  key String @id
+  workflow String
+  model String
+  promptVersion String
+  evidenceKey String
+  input Json
+  state String @default("TEMPLATE")
+  leaseToken String?
+  leaseUntil DateTime?
+  result Json?
+  analysisId Int?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([state, leaseUntil])
+  @@map("ai_tasks_v2")
+}
+
 model Competitor {
   id        Int      @id @default(autoincrement())
   name      String
@@ -14,6 +32,9 @@ model Competitor {
   channelId String   @map("channel_id")
   url       String
   createdAt DateTime @default(now()) @map("created_at")
+
+  uploadsPlaylistId String?
+  lastCollectedAt DateTime?
 
   socialContents      SocialContent[]
   performanceAnalyses PerformanceAnalysis[]
@@ -34,6 +55,16 @@ model SocialContent {
   publishedAt  DateTime @map("published_at")
   createdAt    DateTime @default(now()) @map("created_at")
 
+  comparisonGroup String?
+  comparisonGroupSource String?
+  analyticsAlerts AnalyticsAlertV2[]
+
+  durationIso String?
+  thumbnailUrl String?
+  liveBroadcastContent String?
+  metadataUpdatedAt DateTime?
+  nextMetricAt DateTime?
+
   competitor       Competitor        @relation(fields: [competitorId], references: [id], onDelete: Cascade)
   socialMetrics    SocialMetric[]
   aiAnalysis       AiAnalysis?
@@ -52,6 +83,16 @@ model SocialMetric {
   shares          Int?
   capturedAt      DateTime      @map("captured_at")
 
+  alertsFrom AnalyticsAlertV2[] @relation("alertFrom")
+  alertsTo AnalyticsAlertV2[] @relation("alertTo")
+
+  batchId String?
+  viewsMissing Boolean @default(false)
+  likesMissing Boolean @default(false)
+  commentsMissing Boolean @default(false)
+
+  @@unique([socialContentId, batchId])
+  @@index([socialContentId, capturedAt])
   socialContent   SocialContent @relation(fields: [socialContentId], references: [id], onDelete: Cascade)
 
   @@index([socialContentId])
@@ -197,4 +238,55 @@ model Report {
   generatedAt      DateTime @default(now()) @map("generated_at")
 
   @@map("reports")
+}
+
+model CollectionRun {
+  id String @id
+  mode String
+  limit Int
+  status String @default("RUNNING")
+  state Json
+  stats Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@map("collection_runs")
+}
+
+model AnalyticsAlertV2 {
+  id Int @id @default(autoincrement())
+  contentId Int
+  fromMetricId Int
+  toMetricId Int
+  signal String
+  severity String
+  evidence Json
+  thresholds Json
+  createdAt DateTime @default(now())
+  fromMetric SocialMetric @relation("alertFrom", fields: [fromMetricId], references: [id], onDelete: Cascade)
+  toMetric SocialMetric @relation("alertTo", fields: [toMetricId], references: [id], onDelete: Cascade)
+  socialContent SocialContent @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  @@unique([contentId, fromMetricId, toMetricId, signal], map: "analytics_alert_v2_pair_signal_key")
+  @@map("analytics_alerts_v2")
+}
+
+model InsightSnapshot {
+  key String @id
+  payload Json
+  stage Int @default(6)
+  state String @default("TEMPLATE")
+  narrative Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@map("insight_snapshots")
+}
+
+model TopicReview {
+  id Int @id @default(autoincrement())
+  analysisId Int
+  taskKey String
+  topic String
+  reviewer String
+  reviewedAt DateTime @default(now())
+  @@index([analysisId, id])
+  @@map("topic_reviews")
 }

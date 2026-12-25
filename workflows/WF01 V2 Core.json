@@ -1,0 +1,524 @@
+{
+  "name": "WF01 V2 Core - YouTube Collection",
+  "active": false,
+  "nodes": [
+    {
+      "id": "Manual",
+      "name": "Manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "Webhook-V2",
+      "name": "Webhook V2",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "wf01-v2/collect",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bOuooEp40UQQ8HXs",
+          "name": "Header Auth account"
+        }
+      },
+      "webhookId": "wf01-v2-core"
+    },
+    {
+      "id": "Refresh-Schedule",
+      "name": "Refresh Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        400
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 3
+            }
+          ]
+        }
+      },
+      "disabled": true
+    },
+    {
+      "id": "Configuration",
+      "name": "Configuration",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        250,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const p=$json.body ?? $json; const manualBatchId=''; const scheduled=$('Refresh Schedule').isExecuted; const batchId=p.batchId || manualBatchId || (scheduled ? 'wf01-refresh-'+Math.floor(Date.now()/10800000) : ''); if(!batchId) throw new Error('Set a stable batchId in request body or manualBatchId before running. Reuse it for retries.'); return [{json:{backendBase:'http://backend:3000',batchId,mode:p.mode || 'refresh',limit:p.limit ?? 120,competitorId:p.competitorId}}];"
+      }
+    },
+    {
+      "id": "Begin-Batch",
+      "name": "Begin Batch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        500,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$('Configuration').first().json.backendBase + '/api/collection-runs'}}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{$('Configuration').first().json}}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bOuooEp40UQQ8HXs",
+          "name": "Header Auth account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "Next-Task",
+      "name": "Next Task",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        750,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{$('Configuration').first().json.backendBase + '/api/collection-runs/' + $('Configuration').first().json.batchId + '/next'}}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bOuooEp40UQQ8HXs",
+          "name": "Header Auth account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "Dispatch",
+      "name": "Dispatch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return [{json:{...$json.data,attempt:0}}];"
+      }
+    },
+    {
+      "id": "Has-Task",
+      "name": "Has Task",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1250,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$json.done}}",
+              "value2": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "YouTube-Request",
+      "name": "YouTube Request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1500,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ (() => { const u=$json.url; if(typeof u !== 'string' || !/^https:\\/\\/www\\.googleapis\\.com\\/youtube\\/v3\\/(channels|playlistItems|videos)\\?[^#]*$/.test(u)) throw new Error('Untrusted YouTube URL'); return u; })() }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "options": {
+          "timeout": 20000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "7ZkdfS2aYuLBsVfZ",
+          "name": "Query Auth account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "Retry-Decision",
+      "name": "Retry Decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1750,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const task=$('Dispatch').last().json; const previous=$('Retry Decision').isExecuted ? $('Retry Decision').last().json : null; const attempt=previous?.revision===task.revision ? previous.attempt+1 : 1; const status=Number($json.statusCode || ($json.error ? 503 : 200)); const response=$json.body || $json; const quota=status===403 && (response.error?.errors || []).some(e=>e.reason==='quotaExceeded'); const retry=!quota && [429,500,502,503,504].includes(status) && attempt<=3; return [{json:{...task,attempt,status,response,observedAt:new Date().toISOString(),retry,failed:status>=400,reason:quota?'quota':'error',delay:Math.max(2**attempt,Math.min(60,Number($json.headers?.['retry-after'])||0))}}];"
+      }
+    },
+    {
+      "id": "Should-Retry",
+      "name": "Should Retry",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        2000,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$json.retry}}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "Backoff",
+      "name": "Backoff",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2250,
+        -200
+      ],
+      "parameters": {
+        "amount": "={{$json.delay}}",
+        "unit": "seconds"
+      },
+      "webhookId": "wf01-v2-backoff"
+    },
+    {
+      "id": "Failed",
+      "name": "Failed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        2250,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$json.failed}}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "Pause-Batch",
+      "name": "Pause Batch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2500,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$('Configuration').first().json.backendBase + '/api/collection-runs/' + $('Configuration').first().json.batchId + '/pause'}}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {reason:$json.reason} }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bOuooEp40UQQ8HXs",
+          "name": "Header Auth account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "Prepare-WF02",
+      "name": "Prepare WF02",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2500,
+        200
+      ],
+      "parameters": {
+        "jsCode": "return [{json:{...$json,backendBase:$('Configuration').first().json.backendBase,batchId:$('Configuration').first().json.batchId}}];"
+      }
+    },
+    {
+      "id": "WF02-Validate-and-Persist",
+      "name": "WF02 Validate and Persist",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        2750,
+        200
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "wf02-v2-core",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "passThrough",
+          "value": {}
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Manual": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook V2": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Refresh Schedule": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Begin Batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Begin Batch": {
+      "main": [
+        [
+          {
+            "node": "Next Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Next Task": {
+      "main": [
+        [
+          {
+            "node": "Dispatch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dispatch": {
+      "main": [
+        [
+          {
+            "node": "Has Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Task": {
+      "main": [
+        [
+          {
+            "node": "YouTube Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "YouTube Request": {
+      "main": [
+        [
+          {
+            "node": "Retry Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retry Decision": {
+      "main": [
+        [
+          {
+            "node": "Should Retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should Retry": {
+      "main": [
+        [
+          {
+            "node": "Backoff",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Backoff": {
+      "main": [
+        [
+          {
+            "node": "YouTube Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Failed": {
+      "main": [
+        [
+          {
+            "node": "Pause Batch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare WF02",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare WF02": {
+      "main": [
+        [
+          {
+            "node": "WF02 Validate and Persist",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WF02 Validate and Persist": {
+      "main": [
+        [
+          {
+            "node": "Next Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

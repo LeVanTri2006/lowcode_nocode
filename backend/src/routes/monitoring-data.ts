@@ -22,6 +22,9 @@ router.get('/', async (req, res) => {
           take: 2,
           select: {
             views: true,
+            viewsMissing: true,
+            likesMissing: true,
+            commentsMissing: true,
             likes: true,
             comments: true,
             shares: true,
@@ -40,6 +43,9 @@ router.get('/', async (req, res) => {
       title: content.title,
       metrics: content.socialMetrics.map(metric => ({
         views: metric.views,
+        viewsMissing: metric.viewsMissing,
+        likesMissing: metric.likesMissing,
+        commentsMissing: metric.commentsMissing,
         likes: metric.likes,
         comments: metric.comments,
         shares: metric.shares,

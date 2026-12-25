@@ -17,7 +17,7 @@ const shortcuts = [
   { label: 'Xem phân tích AI', path: '/wf03', icon: Sparkles },
   { label: 'Xem hiệu suất', path: '/wf04', icon: Eye },
   { label: 'Xem cảnh báo', path: '/wf05', icon: Bell },
-  { label: 'Mở bảng điều khiển tổng hợp', path: '/wf10', icon: Activity },
+  { label: 'Mở báo cáo tổng hợp', path: '/wf10', icon: Activity },
 ];
 
 export const DashboardPage: React.FC = () => {

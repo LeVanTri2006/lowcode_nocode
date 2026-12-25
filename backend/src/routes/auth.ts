@@ -6,7 +6,7 @@ const router = Router();
 const loginFailures = new Map<string, { count: number; startedAt: number }>();
 const LOGIN_LIMIT = 5;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
-const COOKIE_NAME = 'aca.sid';
+const COOKIE_NAME = process.env.V2_LIVE==='true'?'aca.v2.sid':'aca.sid';
 
 function originIsAllowed(req: import('express').Request) {
   return hasTrustedOrigin(req.get('origin'), getAllowedOrigins());

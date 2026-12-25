@@ -13,7 +13,10 @@ const [page, contentsService, performanceService, workflowRunsService, client, b
   readFile(new URL('../vite.config.ts', import.meta.url), 'utf8'),
 ]);
 
-assert.match(page, /performanceResource\.refresh\(\);\s*analysesResource\.refresh\(\)/);
+assert.match(page, /useApiResource\(getPerformanceV2/);
+assert.match(page, /onClick=\{resource.refresh\}/);
+const analyticsService = await readFile(new URL('../src/services/api/analyticsV2Api.ts', import.meta.url), 'utf8');
+assert.match(analyticsService, /\/api\/analytics-v2\/performance/);
 assert.match(contentsService, /getPerformanceData\s*=\s*\(signal\?: AbortSignal\)\s*=>\s*getList<PerformanceData>\('\/api\/performance-data', signal\)/);
 assert.match(performanceService, /getPerformanceAnalyses\s*=\s*\(signal\?: AbortSignal\)\s*=>\s*getList<PerformanceAnalysis>\('\/api\/performance-analyses', signal\)/);
 assert.match(workflowRunsService, /requestWf04Run\s*=\s*\(\)\s*=>\s*apiRequest<Wf04RunResult>\('\/api\/workflows\/wf04\/run', \{ method: 'POST' \}\)/);

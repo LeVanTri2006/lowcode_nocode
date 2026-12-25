@@ -17,7 +17,7 @@ export class Wf01WebhookError extends Error {
 export async function dispatchWf01Webhook(
   configuredUrl: string | undefined,
   configuredToken: string | undefined,
-  options: { timeoutMs?: number; fetchImpl?: typeof fetch } = {},
+  options: { timeoutMs?: number; fetchImpl?: typeof fetch; body?: unknown } = {},
 ) {
   try {
     await dispatchN8nWebhook('WF01', configuredUrl, configuredToken, options);

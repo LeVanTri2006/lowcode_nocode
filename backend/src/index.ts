@@ -1,4 +1,8 @@
+import {liveAccess} from './routes/live-access';
+import {live} from './services/live-v2';
 import express from 'express';
+import collectionRoutes from './routes/collection-runs';
+import analyticsV2Routes from './routes/analytics-v2';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import healthRoutes from './routes/health';
@@ -21,6 +25,8 @@ import riskRoutes from './routes/risks';
 import strategyRoutes from './routes/strategies';
 import reportRoutes from './routes/reports';
 import notificationRoutes from './routes/notifications';
+import { aiV2Routes } from './routes/ai-v2';
+import { prisma } from './prisma/client';
 
 dotenv.config();
 
@@ -29,9 +35,10 @@ app.set('trust proxy', 1);
 app.use(cors());
 app.use(express.json());
 const PgSession = connectPgSimple(session);
-const sessionPool = new Pool({ connectionString: process.env.DATABASE_URL });
+const sessionPool = new Pool({ connectionString: process.env.DATABASE_URL, ...(live()?{connectionTimeoutMillis:5000}:{}) });
+if(live())sessionPool.on('error',error=>console.error('V2 session pool',error.name));
 app.use(session({
-  name: 'aca.sid',
+  name: live()?'aca.v2.sid':'aca.sid',
   secret: process.env.SESSION_SECRET || 'missing-session-secret-that-will-not-authenticate',
   resave: false,
   saveUninitialized: false,
@@ -72,6 +79,10 @@ app.get('/', (_req, res) => {
   });
 });
 
+if(live())app.use('/api',liveAccess());
+app.use('/api/collection-runs', collectionRoutes);
+app.use('/api/analytics-v2', analyticsV2Routes);
+app.use('/api/ai-v2', aiV2Routes(prisma));
 app.use('/health', healthRoutes);
 app.use('/api/competitors', competitorRoutes);
 app.use('/api/social-contents', socialContentRoutes);
@@ -92,6 +103,12 @@ app.use('/api/notifications', notificationRoutes);
 
 // Error handler
 app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if(live()){
+    const code=/^[A-Z0-9_]{3,32}$/.test(String(err?.code))?String(err.code):'SERVER_ERROR';
+    console.error('V2',req.method,req.path,code);
+    const db=/^(P10|08|53|57P|ECONN|ENOTFOUND)/.test(code);
+    return res.status(db?503:500).json({success:false,code,message:db?'Không kết nối được PostgreSQL V2 ('+code+').':'Lỗi xử lý '+req.path+' ('+code+').'});
+  }
   console.error(err);
   res.status(500).json({ success: false, message: 'Unexpected server error', error: err.message });
 });

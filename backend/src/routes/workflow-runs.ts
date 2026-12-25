@@ -1,3 +1,7 @@
+import {live,permits,channelScope,multiChannel} from '../services/live-v2';
+import {prepareLabels,taskKey} from '../services/ai-v2';
+import { pendingLabels } from './ai-v2';
+import { randomUUID } from 'node:crypto';
 import { Router, type Request, type RequestHandler, type Response } from 'express';
 import { getAllowedOrigins, getAuthConfig, hasTrustedOrigin } from '../auth/config';
 import { requireRole } from '../auth/session';
@@ -20,10 +24,18 @@ export function createWorkflowRunHandler(dispatchWebhook: DispatchWebhook = disp
     }
 
     try {
-      await dispatchWebhook(process.env.N8N_WF01_WEBHOOK_URL, process.env.N8N_WF01_WEBHOOK_TOKEN);
+      let payload: { batchId: string; mode: string; limit: number; competitorId: number } | undefined;
+      if (process.env.WF01_V2_ENABLED === 'true') {
+        payload = { batchId: req.body?.batchId ?? randomUUID(), mode: req.body?.mode ?? 'refresh', limit: req.body?.limit ?? 120, competitorId: req.body?.competitorId };
+        if (!Number.isInteger(payload.competitorId) || payload.competitorId < (multiChannel()?0:1) || !/^[A-Za-z0-9_-]{8,100}$/.test(payload.batchId) || !['initial', 'refresh'].includes(payload.mode) || !Number.isInteger(payload.limit) || payload.limit < 1 || payload.limit > 10000) {
+          res.status(400).json({ success: false, message: 'Invalid collection parameters' });
+          return;
+        }
+      }
+      await dispatchWebhook(process.env.N8N_WF01_WEBHOOK_URL, process.env.N8N_WF01_WEBHOOK_TOKEN, { body: payload });
       res.status(202).json({
         success: true,
-        data: { status: 'accepted' as const },
+        data: { status: 'accepted' as const, ...(payload ? { batchId: payload.batchId } : {}) },
         message: 'Đã gửi yêu cầu chạy WF01; Webhook đã tiếp nhận. Chưa xác nhận workflow hoàn tất.',
       });
     } catch (error) {
@@ -50,7 +62,8 @@ export function createWorkflowRunRouter(dispatchWebhook: DispatchWebhook = dispa
 }
 
 export function createWf03RunHandler({
-  countUnanalysed = () => prisma.socialContent.count({ where: { aiAnalysis: { is: null } } }),
+  countUnanalysed = async () => process.env.WF03_V2_ENABLED === 'true' && (live()?permits('ai'):process.env.AI_V2_LAB_ENABLED === 'true')
+    ? (await pendingLabels(prisma)).length : prisma.socialContent.count({ where: { aiAnalysis: { is: null } } }),
   dispatchWebhook = (url, token) => dispatchN8nWebhook('WF03', url, token),
   cooldownMs = 30_000,
   now = Date.now,
@@ -93,8 +106,36 @@ export function createWf03RunHandler({
     }
 
     activeOperators.add(username);
+    let selection:string|undefined;
     try {
-      const pendingCount = await countUnanalysed();
+      const retry=req.body?.retry;
+      if(retry!==undefined){
+        const refuse=(message:string)=>{res.status(422).json({success:false,message})};
+        if(!live()||!permits('ai')||process.env.WF03_V2_ENABLED!=='true'||!Number.isSafeInteger(retry?.id)||typeof retry?.key!=='string')
+          return refuse('Không thể thử lại video này.');
+        const video=await prisma.socialContent.findFirst({where:{id:retry.id,platform:'youtube',aiAnalysis:null,competitor:channelScope()}});
+        if(!video||taskKey(prepareLabels(video,process.env.WF03_V2_MODEL!))!==retry.key)
+          return refuse('Video đã thay đổi hoặc đã có kết quả. Hãy tải lại.');
+        const usage=await fetch('http://gateway:8080/status',{headers:{'x-workflow-token':process.env.COLLECTION_SERVICE_TOKEN!},signal:AbortSignal.timeout(3000)});
+        if(!usage.ok)return refuse('Không kiểm tra được hạn mức Gemini.');
+        const retryChannel=(await prisma.competitor.findUniqueOrThrow({where:{id:video.competitorId}})).channelId;
+        const {rows}=await usage.json() as {rows:{scope?:string;workflow:string;key:string;state:string;retry?:boolean;http?:number}[]};
+        if(rows.some(r=>r.workflow==='WF03'&&(r.scope??process.env.LIVE_CHANNEL)===retryChannel&&r.retry&&r.state==='RESERVED'))return refuse('Đã dùng lượt thử lại. Bạn có thể nhập nhãn thủ công.');
+        if(!rows.some(r=>r.workflow==='WF03'&&r.key===retry.key&&r.state==='RECEIVED'&&r.http===200))
+          return refuse('Không tìm thấy phản hồi Gemini trước đó.');
+        const token='queued:'+randomUUID();
+        const queued=await prisma.$transaction(async tx=>{
+          await tx.$queryRaw`SELECT pg_advisory_xact_lock(30703)::text`;
+          if(await tx.aiTaskV2.count({where:{workflow:'WF03',leaseUntil:{gt:new Date()}}}))return false;
+          const result=await tx.aiTaskV2.updateMany({where:{key:retry.key,workflow:'WF03',analysisId:null,state:{in:['INVALID','INSUFFICIENT']}},
+            data:{leaseToken:token,leaseUntil:new Date(Date.now()+60000)}});
+          return result.count===1;
+        });
+        if(!queued)return refuse('Video đã được xử lý hoặc WF03 đang chạy. Kiểm tra nhật ký.');
+        selection=token;
+      }
+      const channel=live()?req.body?.channel:undefined;
+      const pendingCount = selection?1:channel?(await pendingLabels(prisma,channel)).length:await countUnanalysed();
       if (pendingCount === 0) {
         res.status(200).json({
           success: true,
@@ -104,8 +145,16 @@ export function createWf03RunHandler({
         return;
       }
 
-      const configured = validateN8nWebhookConfig('WF03', process.env.N8N_WF03_WEBHOOK_URL, process.env.N8N_WF03_WEBHOOK_TOKEN);
-      await dispatchWebhook(configured.url.toString(), configured.token);
+      const useV2 = process.env.WF03_V2_ENABLED === 'true';
+      if (useV2 && (live()?!permits('ai'):process.env.AI_V2_LAB_ENABLED !== 'true')) {
+        res.status(403).json({ success: false, code: 'WF03_V2_LAB_ONLY' });
+        return;
+      }
+      const configured = validateN8nWebhookConfig('WF03',
+        useV2 ? process.env.N8N_WF03_V2_WEBHOOK_URL : process.env.N8N_WF03_WEBHOOK_URL,
+        useV2 ? process.env.N8N_WF03_V2_WEBHOOK_TOKEN : process.env.N8N_WF03_WEBHOOK_TOKEN);
+      if(channel)await dispatchN8nWebhook('WF03',configured.url.toString(),configured.token,{body:{channel}});
+      else await dispatchWebhook(configured.url.toString(), configured.token);
       lastAcceptedAt.set(username, now());
       res.status(202).json({
         success: true,
@@ -113,6 +162,7 @@ export function createWf03RunHandler({
         message: 'Đã tiếp nhận yêu cầu phân tích. Chưa xác nhận WF03 đã hoàn tất hoặc lưu kết quả.',
       });
     } catch (error) {
+      if(selection)await prisma.aiTaskV2.updateMany({where:{leaseToken:selection},data:{leaseToken:null,leaseUntil:null}});
       if (error instanceof N8nWebhookError) {
         res.status(error.status).json({ success: false, code: error.code, message: error.message });
         return;
@@ -126,12 +176,12 @@ export function createWf03RunHandler({
 
 export function createWf04RunHandler({
   countEligiblePerformanceData = () => prisma.socialContent.count({ where: { socialMetrics: { some: {} } } }),
-  dispatchWebhook = (url, token) => dispatchN8nWebhook('WF04', url, token),
+  dispatchWebhook = (url, token, onSummary) => dispatchN8nWebhook('WF04', url, token, {onSummary}),
   cooldownMs = 30_000,
   now = Date.now,
 }: {
   countEligiblePerformanceData?: () => Promise<number>;
-  dispatchWebhook?: DispatchConfiguredWebhook;
+  dispatchWebhook?: (url:string,token:string,onSummary?:(value:string)=>void)=>Promise<void>;
   cooldownMs?: number;
   now?: () => number;
 } = {}): RequestHandler {
@@ -169,7 +219,8 @@ export function createWf04RunHandler({
 
     activeOperators.add(username);
     try {
-      const eligibleCount = await countEligiblePerformanceData();
+      const channel=live()?req.body?.channel:undefined;
+      const eligibleCount = channel?await prisma.socialContent.count({where:{competitorId:channel,socialMetrics:{some:{}}}}):await countEligiblePerformanceData();
       if (eligibleCount === 0) {
         res.status(200).json({
           success: true,
@@ -180,11 +231,13 @@ export function createWf04RunHandler({
       }
 
       const configured = validateN8nWebhookConfig('WF04', process.env.N8N_WF04_WEBHOOK_URL, process.env.N8N_WF04_WEBHOOK_TOKEN);
-      await dispatchWebhook(configured.url.toString(), configured.token);
+      let summary:string|undefined;
+      if(channel)await dispatchN8nWebhook('WF04',configured.url.toString(),configured.token,{body:{channel},onSummary:value=>{summary=value}});
+      else await dispatchWebhook(configured.url.toString(), configured.token,live()?value=>{summary=value}:undefined);
       lastAcceptedAt.set(username, now());
       res.status(202).json({
         success: true,
-        data: { status: 'accepted' as const, eligibleCount },
+        data: { status: 'accepted' as const, eligibleCount, summary },
         message: 'Đã tiếp nhận yêu cầu chạy WF04. Chưa xác nhận workflow đã hoàn tất hoặc lưu kết quả.',
       });
     } catch (error) {
@@ -210,10 +263,11 @@ export function createGenericWfRunHandler(workflowCode: 'WF06' | 'WF07' | 'WF08'
 
     if (envUrl && envToken) {
       try {
-        await dispatchN8nWebhook(workflowCode, envUrl, envToken);
+        let summary:string|undefined;
+        await dispatchN8nWebhook(workflowCode, envUrl, envToken,{body:live()?{channel:req.body?.channel,days:7}:undefined,onSummary:live()&&String(workflowCode)==='WF05'?value=>{summary=value}:undefined});
         res.status(202).json({
           success: true,
-          data: { status: 'accepted' as const },
+          data: { status: 'accepted' as const, summary },
           message: `Đã gửi yêu cầu chạy ${workflowCode} tới Webhook n8n.`,
         });
         return;

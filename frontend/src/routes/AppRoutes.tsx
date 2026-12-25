@@ -1,3 +1,7 @@
+import { WF10Page as LegacyWF10 } from '../pages/WF10/LegacyWF10Page';
+import { WF09Page as LegacyWF09 } from '../pages/WF09/LegacyWF09Page';
+import { WF08Page as LegacyWF08 } from '../pages/WF08/LegacyWF08Page';
+import { WF07Page as LegacyWF07 } from '../pages/WF07/LegacyWF07Page';
 import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { AppLayout } from '../components/layout/AppLayout';
@@ -26,9 +30,13 @@ export const AppRoutes: React.FC = () => {
         <Route path="/wf04" element={<WF04Page />} />
         <Route path="/wf05" element={<WF05Page />} />
         <Route path="/wf06" element={<WF06Page />} />
+        <Route path="/legacy/wf07" element={<LegacyWF07 />} />
         <Route path="/wf07" element={<WF07Page />} />
+        <Route path="/legacy/wf08" element={<LegacyWF08 />} />
         <Route path="/wf08" element={<WF08Page />} />
+        <Route path="/legacy/wf09" element={<LegacyWF09 />} />
         <Route path="/wf09" element={<WF09Page />} />
+        <Route path="/legacy/wf10" element={<LegacyWF10 />} />
         <Route path="/wf10" element={<WF10Page />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

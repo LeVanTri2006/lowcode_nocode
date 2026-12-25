@@ -74,19 +74,19 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
     },
     {
       id: 'wf08',
-      label: 'WF08 - Dự báo hiệu suất',
+      label: 'WF08 - Rủi ro cạnh tranh',
       path: '/wf08',
       icon: Compass,
     },
     {
       id: 'wf09',
-      label: 'WF09 - Báo cáo tự động',
+      label: 'WF09 - Kế hoạch hành động',
       path: '/wf09',
       icon: FileText,
     },
     {
       id: 'wf10',
-      label: 'WF10 - Bảng điều khiển tổng hợp',
+      label: 'WF10 - Báo cáo tổng hợp',
       path: '/wf10',
       icon: Layers,
     },

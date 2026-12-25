@@ -1,0 +1,39 @@
+.ins10{max-width:1120px;margin:auto;color:#162c45;line-height:1.55;font-size:14px;overflow-wrap:anywhere}
+.ins10 nav,.ins10 header,.filters10,.links10{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.ins10 nav{border-bottom:1px solid #dce5ef;gap:24px;margin-bottom:24px}
+.ins10 a,.proof10 summary{color:#155e96;font-weight:600;text-decoration:none;cursor:pointer}
+.ins10 nav a{color:#526783;padding-bottom:10px;border-bottom:3px solid transparent}
+.ins10 nav a[aria-current]{color:#116e62;border-color:#138575}
+.ins10 header{justify-content:space-between}
+.ins10 h1{font-size:28px;letter-spacing:-.7px;margin:8px 0 0}
+.ins10 h2{font-size:18px;margin:24px 0 12px}
+.ins10 h3{font-size:18px;line-height:1.35;margin:14px 0 8px}
+.ins10 p{color:#425972;margin:7px 0 12px}
+.ins10 button,.ins10 .next10{background:#116c61;color:white;display:inline-flex;gap:12px;align-items:center;border:0;padding:12px 18px;border-radius:10px;cursor:pointer;font-weight:600}
+.filters10{margin:16px 0}
+.ins10 input,.ins10 select{border:1px solid #cedbe7;padding:11px 14px;background:white;color:#354962;border-radius:9px;font:inherit;min-width:0}
+.cards10{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:16px;align-items:start}
+.ins10 article,.lead10{background:#fff;border:1px solid #dae4ed;border-radius:15px;padding:21px;min-width:0;scroll-margin:18px}
+.ins10 article:target{border-color:#168477}
+.ins10 .task10{margin-bottom:12px}
+.tag10{display:inline-block;border-radius:6px;background:#def4ee;color:#116353;font-weight:650;font-size:12px;padding:4px 9px}
+.warn10{background:#fff1d9;color:#8d5014}
+.proof10{margin-top:17px;border-top:1px solid #e3eaf1;padding-top:12px}
+.proof10 code,.ins10 small{display:block;font-size:12px;color:#52667d}
+.source10{margin:12px 0}
+.lead10{background:#eff8f6;margin-top:14px}
+.ins10 footer{margin:24px 0;color:#536881;font-size:13px}
+@media(max-width:650px){
+ .ins10 nav{gap:8px 14px;font-size:13px;margin-bottom:16px}
+ .ins10 h1{font-size:23px}
+ .ins10 input,.ins10 select{width:100%}
+ .ins10 article{padding:16px}
+}
+@media print{
+ body,#root,.app-container,.main-wrapper,.main-content{height:auto!important;display:block!important;overflow:visible!important;margin:0!important;padding:0!important;width:100%!important}
+ .app-container>aside,.main-wrapper>header,.sidebar,.top-header,.ins10 nav,.ins10 button,.links10{display:none!important}
+ .cards10{display:block}
+ .ins10 article{break-inside:avoid;margin:12px 0}
+ .proof10>summary{display:none}
+ .proof10::details-content{content-visibility:visible;display:block}
+}

@@ -1,4 +1,4 @@
-export type N8nWorkflowCode = 'WF01' | 'WF03' | 'WF04' | 'WF06' | 'WF07' | 'WF08' | 'WF09' | 'WF10';
+export type N8nWorkflowCode = 'WF01' | 'WF03' | 'WF04' | 'WF05' | 'WF06' | 'WF07' | 'WF08' | 'WF09' | 'WF10';
 export type N8nWebhookFailure = 'NOT_CONFIGURED' | 'AUTH_REJECTED' | 'HTTP_ERROR' | 'TIMEOUT' | 'CONNECTION_ERROR';
 
 export class N8nWebhookError extends Error {
@@ -31,7 +31,7 @@ export async function dispatchN8nWebhook(
   workflowCode: N8nWorkflowCode,
   configuredUrl: string | undefined,
   configuredToken: string | undefined,
-  { timeoutMs = 10_000, fetchImpl = fetch }: { timeoutMs?: number; fetchImpl?: typeof fetch } = {},
+  { timeoutMs = 10_000, fetchImpl = fetch, body, onSummary }: { timeoutMs?: number; fetchImpl?: typeof fetch; body?: unknown; onSummary?: (value:string)=>void } = {},
 ) {
   const { url, token } = validateN8nWebhookConfig(workflowCode, configuredUrl, configuredToken);
   const controller = new AbortController();
@@ -39,7 +39,8 @@ export async function dispatchN8nWebhook(
   try {
     const response = await fetchImpl(url, {
       method: 'POST',
-      headers: { 'x-workflow-token': token },
+      headers: { 'x-workflow-token': token, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: controller.signal,
       redirect: 'manual',
       cache: 'no-store',
@@ -49,6 +50,12 @@ export async function dispatchN8nWebhook(
     }
     if (!response.ok) {
       throw new N8nWebhookError(workflowCode, 'HTTP_ERROR', 502, `Webhook ${workflowCode} trả về lỗi HTTP ${response.status}.`);
+    }
+    if(onSummary){
+      const result=await response.json();
+      const row=Array.isArray(result)?result[0]:result;
+      if(typeof row?.message!=='string'||!row.state)throw new N8nWebhookError(workflowCode,'HTTP_ERROR',502,'n8n chưa trả kết quả phân tích hợp lệ.');
+      onSummary(row.message.slice(0,400));
     }
   } catch (error) {
     if (error instanceof N8nWebhookError) throw error;

@@ -1,3 +1,4 @@
+import { TopicReview } from './TopicReview';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Video, Search, ExternalLink, ChevronLeft, ChevronRight, Lightbulb,
@@ -134,12 +135,12 @@ export const WF03Page: React.FC = () => {
 
   return (
     <div className="wf03-page-container fade-in">
-      <PageHeader title="WF03 - Phân tích AI nội dung" subtitle="Kết quả Phân tích AI đã lưu trong máy chủ; yêu cầu phân tích chỉ gửi nội dung chưa có kết quả." stepNumber={3} />
+      <PageHeader title="WF03 - Phân tích AI nội dung" subtitle="Kết quả Phân tích AI đã lưu trong máy chủ; WF03 V2 kiểm tra cả thay đổi tiêu đề và mô tả." stepNumber={3} />
 
       <section className="ui-card wf03-run-card" aria-label="Yêu cầu phân tích nội dung mới">
         <div className="wf03-run-copy">
-          <h2>Phân tích nội dung chưa được phân tích</h2>
-          <p>WF03 tự lấy nội dung chưa có kết quả từ Backend. Phản hồi tiếp nhận chưa xác nhận AI đã hoàn tất hoặc lưu kết quả.</p>
+          <h2>Phân tích nội dung mới hoặc đã thay đổi</h2>
+          <p>WF03 V2 bỏ qua phiên bản đã xử lý. Nhãn do AI đề xuất cần người vận hành xác nhận trước khi dùng để so sánh xu hướng. Phản hồi tiếp nhận chưa xác nhận AI đã hoàn tất hoặc lưu kết quả.</p>
           {runRequestState !== 'idle' && <span className={`wf03-run-state ${runRequestState}`} role="status" aria-live="polite">
             {runRequestState === 'sending' ? 'Đang gửi yêu cầu…' : runRequestState === 'accepted' ? 'Đã tiếp nhận yêu cầu phân tích; chưa xác nhận kết quả.' : runRequestState === 'no_work' ? 'Không có nội dung mới cần phân tích AI.' : 'Không gửi được yêu cầu.'}
           </span>}
@@ -147,7 +148,7 @@ export const WF03Page: React.FC = () => {
         </div>
         <button type="button" className="btn btn-primary wf03-run-button" onClick={handleRequestAnalysis} disabled={authLoading || runRequestState === 'sending' || user?.role === 'viewer'}>
           {runRequestState === 'sending' ? <Loader2 size={16} className="spin-icon" /> : <PlayCircle size={16} />}
-          {runRequestState === 'sending' ? 'Đang gửi yêu cầu…' : 'Phân tích nội dung chưa được phân tích'}
+          {runRequestState === 'sending' ? 'Đang gửi yêu cầu…' : 'Phân tích nội dung mới hoặc đã thay đổi'}
         </button>
       </section>
 
@@ -194,7 +195,7 @@ export const WF03Page: React.FC = () => {
             {!filteredContents.length && !contentsResource.loading && <div className="wf03-state">Không có nội dung phù hợp với bộ lọc.</div>}
           </>}
           {!contentsResource.loading && !contentsResource.error && !contentRecords.length && !analysesResource.error && !analysesResource.loading && <div className="wf03-state">Chưa có nội dung hoặc kết quả Phân tích AI.</div>}
-          <div className="wf03-list-footer"><button className="btn btn-secondary" type="button" onClick={refreshAll} disabled={contentsResource.loading || analysesResource.loading}><RotateCcw size={14} /> Làm mới dữ liệu</button><span>Chỉ đọc kết quả đã lưu; chưa có API kích hoạt AI.</span></div>
+          <div className="wf03-list-footer"><button className="btn btn-secondary" type="button" onClick={refreshAll} disabled={contentsResource.loading || analysesResource.loading}><RotateCcw size={14} /> Làm mới dữ liệu</button><span>Làm mới để xem kết quả đã lưu.</span></div>
         </div>
 
         <div className="ui-card wf03-detail-card">
@@ -204,6 +205,7 @@ export const WF03Page: React.FC = () => {
 
           {selectedContent && <div className="video-hero-preview"><div className="video-preview-placeholder"><Video size={34} /><span>Không có ảnh thu nhỏ trong dữ liệu máy chủ</span></div><div className="preview-info-box"><h3 className="preview-video-title">{displayValue(selectedContent.title)}</h3><div className="preview-author-row"><div className="author-avatar">{getCompetitorName(selectedContent).slice(0, 2).toUpperCase()}</div><div className="author-details"><span className="author-name">{getCompetitorName(selectedContent)}</span><span className="author-handle">{platformLabel(selectedContent.platform)} · ID {selectedContent.competitorId}</span></div></div><div className="preview-stats-line"><span>{displayValue(selectedContent.contentId)}</span><span className="dot-sep">•</span><span>{formatDate(selectedContent.publishedAt)}</span></div></div></div>}
 
+          {selectedContent && selectedAnalysis && user?.role === 'operator' && !analysesResource.loading && <TopicReview key={selectedContent.id} id={selectedContent.id}/>}
           {selectedContent && <div className="detail-tabs-nav"><button className={`detail-tab-btn ${activeTab === 'result' ? 'active' : ''}`} onClick={() => setActiveTab('result')}>Kết quả</button><button className={`detail-tab-btn ${activeTab === 'keywords' ? 'active' : ''}`} onClick={() => setActiveTab('keywords')}>Từ khóa</button><button className={`detail-tab-btn ${activeTab === 'audience' ? 'active' : ''}`} onClick={() => setActiveTab('audience')}>Đối tượng</button><button className={`detail-tab-btn ${activeTab === 'summary' ? 'active' : ''}`} onClick={() => setActiveTab('summary')}>Tóm tắt</button></div>}
 
           {analysesResource.loading && analysesResource.data === null && <div className="wf03-state" role="status"><Loader2 size={18} className="spin-icon" /> Đang tải kết quả AI…</div>}

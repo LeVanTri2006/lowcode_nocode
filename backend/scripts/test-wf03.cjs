@@ -118,7 +118,21 @@ async function main() {
     fetchImpl: (_url, options) => new Promise((_resolve, reject) => options.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true })),
   }), 'WF03_WEBHOOK_TIMEOUT');
 
-  console.log('PASS WF03 auth/role/Origin, no_work, missing config, single mocked POST/header/accepted-only response, duplicate/cooldown, HTTP/auth/connection/timeout; no production webhook called');
+  process.env.WF03_V2_ENABLED = 'true';
+  delete process.env.AI_V2_LAB_ENABLED;
+  const labLocked = await invoke(createWf03RunHandler({ countUnanalysed: async () => 1, dispatchWebhook: async () => { throw Error('Must remain locked'); } }));
+  assert.equal(labLocked.statusCode, 403);
+  process.env.AI_V2_LAB_ENABLED = 'true';
+  process.env.N8N_WF03_V2_WEBHOOK_URL = 'https://n8n-v2-mock.example/webhook/wf03-v2-labels';
+  process.env.N8N_WF03_V2_WEBHOOK_TOKEN = 'mock-v2-token';
+  let v2Dispatches = 0;
+  const v2 = await invoke(createWf03RunHandler({ countUnanalysed: async () => 1, dispatchWebhook: async (url, token) => {
+    assert.equal(url, process.env.N8N_WF03_V2_WEBHOOK_URL);
+    assert.equal(token, process.env.N8N_WF03_V2_WEBHOOK_TOKEN);
+    v2Dispatches++;
+  } }));
+  assert.equal(v2.statusCode, 202); assert.equal(v2Dispatches, 1);
+  console.log('PASS WF03 auth/role/Origin, no_work, missing config, single mocked POST/header/accepted-only response, duplicate/cooldown, HTTP/auth/connection/timeout, V2 lab gate and separate dispatch; no production webhook called');
 }
 
 main().catch((error) => {
