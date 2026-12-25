@@ -149,12 +149,12 @@ function readGmailConfig(){
 function start(){
   const cfg=JSON.parse(fs.readFileSync('/keys/provider.json','utf8'));
   if(cfg.vps)Object.assign(caps,{WF01:12,WF03:10,WF06:4,WF07:4,WF08:4,WF09:4,WF10:1});
-  else if(cfg.localWeb)Object.assign(caps,{WF06:5,WF07:5,WF08:5,WF09:5,WF10:5});
+  else if(cfg.localWeb)Object.assign(caps,{WF01:12,WF03:10,WF06:5,WF07:5,WF08:5,WF09:5,WF10:5});
   const token=process.env.LAB_TOKEN;
   requireOk(token&&cfg.youtube);
   const log='/ledger/requests.jsonl';
   const history=fs.readFileSync(log,'utf8').split('\n').filter(Boolean).map(l=>JSON.parse(l));
-  const activeRows=()=>cfg.vps?dailyRows(history):history;
+  const activeRows=()=>(cfg.vps||cfg.localWeb)?dailyRows(history):history;
   const fd=fs.openSync(log,'a');
   function save(row){
     const entry={...row,at:new Date().toISOString()};
