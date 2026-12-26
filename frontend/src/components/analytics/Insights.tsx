@@ -78,7 +78,13 @@ export function Insights({step}:{step:number}){
       {d.period.mode==='quick'?<p>Phân tích nhanh · {d.period.asOf?'Đo gần nhất '+new Date(d.period.asOf).toLocaleString('vi-VN'):'Chưa có số đo'}</p>:<p>{date(d.period.start)} đến trước {date(d.period.endExclusive)} UTC · {new Set(d.rows.map(r=>r.scope.channel)).size} kênh · {d.period.days} ngày</p>}
     </div>{report?<button onClick={printReport}><Printer size={16}/> In / Lưu PDF</button>:<Link className="next10" to={path(step+1)+query}>{labels[step-5]} <ArrowRight size={17}/></Link>}</header>
     <AiNarrativeV2 stage={step} query={query}/>
-    {report?<section className="lead10"><small>PHÁT HIỆN CHÍNH · {states[d.state]??'Lỗi mô phỏng '+d.state}</small>
+    {report?<section className="lead10"><small>TỔNG HỢP SỐ LIỆU BÁO CÁO · {states[d.state]??'Lỗi mô phỏng '+d.state}</small>
+      <div className="kpi10">
+        <div><b>{new Set(d.rows.map(r=>r.scope.channel)).size}</b><span>Kênh đối thủ</span></div>
+        <div><b>{d.facts.length}</b><span>Chủ đề có bằng chứng</span></div>
+        <div><b>{d.opportunities.length}</b><span>Cơ hội cạnh tranh</span></div>
+        <div><b>{d.tasks.length}</b><span>Hành động ưu tiên</span></div>
+      </div>
       {d.facts.map(f=><p key={f.factId}><b>{f.topic}</b> · {f.observation}</p>)}
       {focus&&<p>Gợi ý mô phỏng · Xem lại bằng chứng về {focus.topic} trước khi quyết định.</p>}
       <small>Phiên bản {d.key.slice(0,12)} · Chỉ số do ứng dụng tính</small>
