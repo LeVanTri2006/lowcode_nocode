@@ -1,8 +1,24 @@
 import {randomUUID} from 'node:crypto';
 import {vps,live,permits,channelScope,multiChannel} from '../services/live-v2';
 import { Router } from 'express';
-import { isDeepStrictEqual } from 'node:util';
 import type { PrismaClient } from '@prisma/client';
+
+// Tolerate 1-ULP float rounding across PostgreSQL jsonb round-trips while keeping exact checks on keys, integers, and strings.
+function sameSnapshot(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a === 'number' && typeof b === 'number') {
+    if (!Number.isFinite(a) || !Number.isFinite(b) || Number.isInteger(a) || Number.isInteger(b)) return false;
+    return Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(a), Math.abs(b));
+  }
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    return a.every((v, i) => sameSnapshot(v, b[i]));
+  }
+  const ak = Object.keys(a as Record<string, unknown>), bk = Object.keys(b as Record<string, unknown>);
+  if (ak.length !== bk.length) return false;
+  return ak.every(k => Object.prototype.hasOwnProperty.call(b, k) && sameSnapshot((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+}
 import { serviceOnly } from './insights';
 import { advance, liveSnapshot, demoSnapshot } from '../services/insights';
 import { MAX_TASK_LEASE_MS, labelOutcome, labelSchema, claimTask, finishTask, prepareLabels, recoverExpired, stagePrompt, narrativeSchema, taskKey, validateLabels, validateNarrative, type Job } from '../services/ai-v2';
@@ -140,7 +156,8 @@ export function aiV2Routes(db: PrismaClient) {
         data = row.payload as unknown as typeof data;
         // Rebuild from the fixed catalogue to reject changed payloads or mixed sources.
         const expected = vps()&&stage===10?await reportInput(db,row.key):live()?await liveSnapshot(db,7,typeof data.config.channel==='number'?data.config.channel:undefined):demoSnapshot(data.period.days as 7 | 14, typeof data.config.channel === 'number' ? data.config.channel : undefined);
-        if (!isDeepStrictEqual(data, JSON.parse(JSON.stringify(expected))) || row.key !== data.key) return res.sendStatus(403);
+        if (!sameSnapshot(data, JSON.parse(JSON.stringify(expected))) || row.key !== data.key || expected.key !== row.key) return res.sendStatus(403);
+        data = expected;
         await recoverExpired(db.aiTaskV2);
         const previous = stagePrompt(data, stage - 1, configuredModel('WF' + String(stage - 1).padStart(2, '0')));
         const completed = await db.aiTaskV2.findUnique({ where: { key: taskKey(previous) } });
